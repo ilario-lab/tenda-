@@ -170,6 +170,22 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 .med-day-input:focus{border-color:var(--gold)}
 .med-progress{width:100%;height:3px;background:var(--s3);border-radius:2px;margin-bottom:18px;overflow:hidden}
 .med-progress-bar{height:100%;background:linear-gradient(90deg,var(--gold3),var(--gold));border-radius:2px;transition:width .4s ease}
+
+.share-btn{display:inline-flex;align-items:center;gap:7px;background:var(--gd);border:1px solid var(--gbr);border-radius:20px;padding:6px 14px;font-family:'Cinzel',serif;font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);cursor:pointer;transition:background .15s,color .15s;-webkit-tap-highlight-color:transparent}
+.share-btn:hover,.share-btn:active{background:var(--gold);color:#0D0B07}
+.share-row{display:flex;justify-content:flex-end;margin-top:12px}
+.share-row.center{justify-content:center;margin:18px 0 4px}
+.verse{padding:2px 6px;margin-left:-6px;margin-right:-6px;border-radius:6px;cursor:pointer;transition:background .15s;-webkit-tap-highlight-color:transparent}
+.verse.sel{background:var(--gb);box-shadow:inset 3px 0 0 var(--gold)}
+.sel-bar{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:90;display:none;align-items:center;gap:8px;background:linear-gradient(180deg,var(--s3),var(--s2));border:1px solid var(--gbr);border-radius:12px;padding:10px 12px;box-shadow:0 6px 30px rgba(0,0,0,.65);max-width:576px;margin:0 auto}
+.sel-bar.show{display:flex}
+.sel-info{flex:1;min-width:0;font-family:'Cinzel',serif;font-size:11px;letter-spacing:.05em;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel-bar .btn{padding:8px 12px;font-size:11px;display:inline-flex;align-items:center;gap:6px}
+.sel-bar .btn.alt{background:var(--s4);color:var(--gold);border:1px solid var(--gb)}
+.sel-x{background:none;border:none;color:var(--mu);font-size:22px;line-height:1;padding:2px 6px;cursor:pointer}
+#p-bibbia.has-sel{padding-bottom:100px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);transform:translate(-50%,12px);background:var(--gold);color:#0D0B07;font-family:'Cinzel',serif;font-size:11px;font-weight:600;letter-spacing:.06em;padding:9px 16px;border-radius:20px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:120;white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
 <body>
@@ -219,6 +235,7 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
       <div class="votd-lbl">Versetto del Giorno <span class="votd-date" id="vdate"></span></div>
       <div class="votd-txt" id="vtxt"></div>
       <div class="votd-ref" id="vref"></div>
+      <div class="share-row"><button class="share-btn" data-share="votd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Condividi</button></div>
     </div>
     <div class="ornament">&#10014; &nbsp; &#10022; &nbsp; &#10014;</div>
     <div class="stitle">Come usare l'app</div>
@@ -250,6 +267,14 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 
 </div>
 
+<div class="sel-bar" id="sel-bar">
+  <span class="sel-info" id="sel-info"></span>
+  <button class="btn" id="sel-share"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Condividi</button>
+  <button class="btn alt" id="sel-copy">Copia</button>
+  <button class="sel-x" id="sel-clear" aria-label="Annulla selezione">&times;</button>
+</div>
+<div class="toast" id="toast"></div>
+
 <div class="popup-overlay" id="popup-overlay">
   <div class="popup" id="popup">
     <button class="popup-close" id="popup-close-btn">&times;</button>
@@ -274,6 +299,7 @@ function showTab(name) {
   document.getElementById('sbar-diz').classList.toggle('show', name==='diz');
   document.getElementById('ver-bar').classList.toggle('show', name==='bibbia');
   document.getElementById('dict-bar').classList.toggle('show', name==='diz');
+  if (name !== 'bibbia' && typeof clearSel === 'function') clearSel();
   if (name === 'med' && !meditationsData) initMeditation();
 }
 document.querySelectorAll('.tab').forEach(t => {
@@ -345,6 +371,7 @@ const VOTD=[
   const v=VOTD[day%VOTD.length];
   document.getElementById('vtxt').textContent=v[1];
   document.getElementById('vref').textContent='— '+v[0];
+  window.__votd=v;
 })();
 
 // ═══════════════════════════════════════════════
@@ -652,17 +679,20 @@ async function searchBible() {
       // KJV con Strong's
       verses.forEach(v => {
         const rendered = renderKjvVerseLocal(v.text || '', isNT);
-        html += `<div class="verse"><span class="vnum">${v.verse}</span><span class="vtxt kjv-txt">${rendered}</span></div>`;
+        html += `<div class="verse" data-v="${v.verse}"><span class="vnum">${v.verse}</span><span class="vtxt kjv-txt">${rendered}</span></div>`;
       });
     } else {
       verses.forEach(v => {
         const clean = escHtml(cleanText(v.text || '', false));
-        html += `<div class="verse"><span class="vnum">${v.verse}</span><span class="vtxt">${clean}</span></div>`;
+        html += `<div class="verse" data-v="${v.verse}"><span class="vnum">${v.verse}</span><span class="vtxt">${clean}</span></div>`;
       });
     }
 
     if (fullChapter) html += buildChapNav(p.num, p.ch);
     el.innerHTML = html;
+    window.__read = { book: p.label, ch: p.ch, ver: ver.label, verses: {} };
+    verses.forEach(v => { window.__read.verses[v.verse] = cleanText(v.text || '', false).replace(/\s+/g, ' ').trim(); });
+    clearSel();
     const back = document.getElementById('back-to-books-r');
     if (back) back.addEventListener('click', () => { document.getElementById('bIn').value = ''; showBookList(); });
     if (fullChapter) attachChapNav(el);
@@ -967,6 +997,7 @@ async function showMeditation(dayNum) {
     const data = await loadMeditations();
     const idx = ((dayNum - 1) % 365 + 365) % 365;
     const med = data[idx];
+    window.__med = { day: dayNum, med: med };
 
     const progress = ((idx + 1) / 365 * 100).toFixed(1);
     const btnPrev = dayNum > 1
@@ -990,6 +1021,7 @@ async function showMeditation(dayNum) {
           <div class="med-ref-lbl">Versetto del giorno</div>
           <div class="med-versetto">${escHtml(med.testo_versetto)}</div>
           <div class="med-ref-cite">— ${escHtml(med.riferimento)}</div>
+          <div class="share-row"><button class="share-btn" data-share="med-verse"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Condividi versetto</button></div>
         </div>
         <div class="med-body-lbl">Meditazione</div>
         <div class="med-testo">${escHtml(med.meditazione)}</div>
@@ -997,6 +1029,7 @@ async function showMeditation(dayNum) {
           <div class="med-preghiera-lbl">&#9998; Preghiera</div>
           <div class="med-preghiera-txt">${escHtml(med.preghiera)}</div>
         </div>
+        <div class="share-row center"><button class="share-btn" data-share="med-full"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Condividi meditazione</button></div>
         <div class="med-nav">${btnPrev}${btnNext}</div>
       </div>`;
 
@@ -1015,6 +1048,128 @@ function initMeditation() {
   const day = getDayOfYear();
   showMeditation(Math.min(day, 365));
 }
+
+// ═══════════════════════════════════════════════
+// CONDIVISIONE
+// ═══════════════════════════════════════════════
+function appUrl() {
+  return /^https?:/.test(location.protocol) ? location.origin + location.pathname.replace(/index\.html$/, '') : '';
+}
+function signature() {
+  const u = appUrl();
+  return 'Tenda di Convegno' + (u ? '\n' + u : '');
+}
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    toast('Copiato negli appunti');
+  } catch (e) {
+    toast('Copia non riuscita');
+  }
+}
+async function shareText(text) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); }
+    catch (e) { if (e && e.name !== 'AbortError') copyText(text); }
+  } else {
+    copyText(text);
+  }
+}
+
+// ── Selezione versetti nella Bibbia ──
+const selVerses = new Set();
+function fmtRanges(nums) {
+  const out = []; let s = nums[0], p = s;
+  for (let i = 1; i <= nums.length; i++) {
+    const n = nums[i];
+    if (n === p + 1) { p = n; continue; }
+    out.push(s === p ? String(s) : s + '-' + p);
+    s = n; p = n;
+  }
+  return out.join(',');
+}
+function selRef() {
+  const r = window.__read;
+  const nums = [...selVerses].sort((a, b) => a - b);
+  return { nums, ref: r.book + ' ' + r.ch + ':' + fmtRanges(nums) };
+}
+function buildSelText() {
+  const r = window.__read;
+  const { nums, ref } = selRef();
+  let body = '';
+  nums.forEach((n, i) => {
+    if (i > 0) body += (n === nums[i - 1] + 1) ? ' ' : ' [\u2026] ';
+    body += r.verses[n];
+  });
+  return '\u00ab' + body + '\u00bb\n\u2014 ' + ref + ' (' + r.ver + ')\n' + signature();
+}
+function updateSelBar() {
+  const bar = document.getElementById('sel-bar');
+  const pb = document.getElementById('p-bibbia');
+  if (!selVerses.size) { bar.classList.remove('show'); pb.classList.remove('has-sel'); return; }
+  bar.classList.add('show'); pb.classList.add('has-sel');
+  document.getElementById('sel-info').textContent = selRef().ref;
+}
+function clearSel() {
+  selVerses.clear();
+  document.querySelectorAll('#bcontent .verse.sel').forEach(x => x.classList.remove('sel'));
+  updateSelBar();
+}
+document.getElementById('bcontent').addEventListener('click', (e) => {
+  if (e.target.closest('.sw')) return;
+  const row = e.target.closest('.verse');
+  if (!row || !window.__read) return;
+  const sel = window.getSelection && window.getSelection().toString();
+  if (sel && sel.length > 0) return;
+  const n = parseInt(row.dataset.v);
+  if (selVerses.has(n)) { selVerses.delete(n); row.classList.remove('sel'); }
+  else { selVerses.add(n); row.classList.add('sel'); }
+  updateSelBar();
+});
+document.getElementById('sel-share').addEventListener('click', () => { if (selVerses.size) shareText(buildSelText()); });
+document.getElementById('sel-copy').addEventListener('click', () => { if (selVerses.size) copyText(buildSelText()); });
+document.getElementById('sel-clear').addEventListener('click', clearSel);
+
+// ── Versetto del giorno e meditazione ──
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-share]');
+  if (!b) return;
+  const kind = b.dataset.share;
+  if (kind === 'votd' && window.__votd) {
+    const v = window.__votd;
+    shareText('\u00ab' + v[1] + '\u00bb\n\u2014 ' + v[0] + '\n' + signature());
+  } else if (kind === 'med-verse' && window.__med) {
+    const m = window.__med.med;
+    shareText('\u00ab' + m.testo_versetto + '\u00bb\n\u2014 ' + m.riferimento + '\n' + signature());
+  } else if (kind === 'med-full' && window.__med) {
+    const m = window.__med.med;
+    shareText(
+      '\u2726 ' + m.titolo + ' \u2014 Giorno ' + window.__med.day + '\n\n' +
+      '\u00ab' + m.testo_versetto + '\u00bb\n\u2014 ' + m.riferimento + '\n\n' +
+      m.meditazione + '\n\n' +
+      'Preghiera: ' + m.preghiera + '\n\n' + signature()
+    );
+  }
+});
+
 // ══════════════════════════════════════════════
 // PWA — Service Worker + Banner installazione
 // ══════════════════════════════════════════════
