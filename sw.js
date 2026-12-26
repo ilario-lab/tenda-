@@ -1,7 +1,7 @@
 // sw.js — Tenda di Convegno
 // Aggiornare CACHE_NAME ad ogni deploy per forzare il refresh
 
-const CACHE_NAME = 'tenda-v6';
+const CACHE_NAME = 'tenda-v7';
 
 const PRECACHE = [
   './',
