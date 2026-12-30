@@ -195,6 +195,9 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 .brand-tag.open .full{display:inline}
 .brand-tag.open .short{display:none}
 @media (min-width:520px){.brand-tag .full{display:inline}.brand-tag .short{display:none}}
+
+.med-ref-cite .dict-ref-btn{font-family:inherit;font-size:inherit;letter-spacing:inherit;color:var(--gold2);text-decoration-color:rgba(240,201,106,.5)}
+.med-ver{font-size:9px;letter-spacing:.12em;color:var(--mu);text-transform:uppercase}
 </style>
 </head>
 <body>
@@ -998,11 +1001,40 @@ async function loadMeditations() {
 }
 
 function getDayOfYear() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), 0, 0);
-  const diff = now - start;
-  return Math.floor(diff / 86400000);
+  const n = new Date(), y = n.getFullYear();
+  // giorni dall'inizio anno senza errori di ora legale
+  let d = Math.round((Date.UTC(y, n.getMonth(), n.getDate()) - Date.UTC(y, 0, 0)) / 86400000);
+  // anno bisestile: dal 29 feb in poi allinea al calendario di 365 giorni
+  if (((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) && d >= 60) d -= 1;
+  return Math.min(d, 365);
 }
+
+
+// Etichetta riferimento (con versione se indicata) e recupero del versetto dalla Bibbia locale
+function medRefLabel(m) {
+  const v = m.versione_versetto && VERSIONS[m.versione_versetto];
+  return m.riferimento + (v ? ' (' + v.label + ')' : '');
+}
+async function resolveMedVerse(m) {
+  if (m.testo_versetto) return;
+  try {
+    const key = m.versione_versetto || 'NuovaDiodati';
+    if (!VERSIONS[key]) return;
+    const p = parseRef(m.riferimento);
+    if (!p || !p.vf) return;
+    const data = await loadBibleVersion(key);
+    const txt = getVerses(data, p.num, p.ch, p.vf, p.vt)
+      .map(v => cleanText(v.text || '', false).replace(/\s+/g, ' ').trim())
+      .filter(Boolean).join(' ');
+    if (txt) m.testo_versetto = txt;
+  } catch (e) { /* offline/locale: il versetto resta apribile dal riferimento */ }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open-ref]');
+  if (!b) return;
+  document.getElementById('bIn').value = b.dataset.openRef;
+  searchBible();
+});
 
 async function showMeditation(dayNum) {
   const el = document.getElementById('mcontent');
@@ -1011,7 +1043,11 @@ async function showMeditation(dayNum) {
     const data = await loadMeditations();
     const idx = ((dayNum - 1) % 365 + 365) % 365;
     const med = data[idx];
+    const req = (window.__medReq = (window.__medReq || 0) + 1);
+    await resolveMedVerse(med);
+    if (req !== window.__medReq) return;
     window.__med = { day: dayNum, med: med };
+    const vlab = (m => { const v = m.versione_versetto && VERSIONS[m.versione_versetto]; return v ? ' <span class="med-ver">(' + escHtml(v.label) + ')</span>' : ''; })(med);
 
     const progress = ((idx + 1) / 365 * 100).toFixed(1);
     const btnPrev = dayNum > 1
@@ -1029,12 +1065,12 @@ async function showMeditation(dayNum) {
       </div>
       <div class="med-card">
         <div class="med-day">Meditazione &middot; Giorno ${dayNum} di 365</div>
-        <div><span class="med-tema">${escHtml(med.tema)}</span></div>
+        ${med.tema ? `<div><span class="med-tema">${escHtml(med.tema)}</span></div>` : ''}
         <div class="med-titolo">${escHtml(med.titolo)}</div>
         <div class="med-ref-box">
           <div class="med-ref-lbl">Versetto del giorno</div>
-          <div class="med-versetto">${escHtml(med.testo_versetto)}</div>
-          <div class="med-ref-cite">— ${escHtml(med.riferimento)}</div>
+          ${med.testo_versetto ? `<div class="med-versetto">${escHtml(med.testo_versetto)}</div>` : ''}
+          <div class="med-ref-cite">— <button class="dict-ref-btn" data-open-ref="${escHtml(med.riferimento)}">${escHtml(med.riferimento)}</button>${vlab}</div>
           <div class="share-row"><button class="share-btn" data-share="med-verse"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Condividi versetto</button></div>
         </div>
         <div class="med-body-lbl">Meditazione</div>
@@ -1172,12 +1208,12 @@ document.addEventListener('click', (e) => {
     shareText('\u00ab' + v[1] + '\u00bb\n\u2014 ' + v[0] + '\n' + signature());
   } else if (kind === 'med-verse' && window.__med) {
     const m = window.__med.med;
-    shareText('\u00ab' + m.testo_versetto + '\u00bb\n\u2014 ' + m.riferimento + '\n' + signature());
+    shareText((m.testo_versetto ? '\u00ab' + m.testo_versetto + '\u00bb\n' : '') + '\u2014 ' + medRefLabel(m) + '\n' + signature());
   } else if (kind === 'med-full' && window.__med) {
     const m = window.__med.med;
     shareText(
       '\u2726 ' + m.titolo + ' \u2014 Giorno ' + window.__med.day + '\n\n' +
-      '\u00ab' + m.testo_versetto + '\u00bb\n\u2014 ' + m.riferimento + '\n\n' +
+      (m.testo_versetto ? '\u00ab' + m.testo_versetto + '\u00bb\n' : '') + '\u2014 ' + medRefLabel(m) + '\n\n' +
       m.meditazione + '\n\n' +
       'Preghiera: ' + m.preghiera + '\n\n' + signature()
     );
